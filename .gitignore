@@ -1,0 +1,20 @@
+node_modules/
+tmp/
+*.log
+dist/
+coverage/
+*.swp
+*.swo
+.DS_Store
+
+# Local bridge state and config copies
+config.local.json
+data/
+
+# Defensive ignores for accidental local secrets
+.env
+.env.*
+config.json
+config/config.json
+state.json
+*.local.json

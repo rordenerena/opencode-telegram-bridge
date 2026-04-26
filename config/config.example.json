@@ -1,0 +1,22 @@
+{
+  "daemon": {
+    "host": "127.0.0.1",
+    "port": 4317,
+    "pollingTimeoutSeconds": 25,
+    "statePath": "~/.local/state/telegram-bridge/state.json",
+    "logLevel": "info"
+  },
+  "telegram": {
+    "botToken": "PUT_BOT_TOKEN_HERE",
+    "chatId": "PUT_PRIVATE_GROUP_CHAT_ID_HERE",
+    "allowedUserId": "PUT_YOUR_TELEGRAM_USER_ID_HERE",
+    "topicPrefix": "",
+    "autoCreateTopics": true
+  },
+  "routing": {
+    "requireReplyWhenMultipleSessions": true,
+    "acceptBareMessagesWhenSingleSession": true,
+    "activeSessionWindowMinutes": 720,
+    "sessionAnchorTemplate": "Sesion abierta | proyecto: {project} | sesion: {session}"
+  }
+}

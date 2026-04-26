@@ -1,0 +1,19 @@
+{
+  "name": "telegram-bridge",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Telegram bridge for OpenCode sessions with project topics and session reply routing",
+  "type": "module",
+  "bin": {
+    "telegram-bridge": "./src/cli.mjs"
+  },
+  "scripts": {
+    "start": "node ./src/cli.mjs daemon",
+    "doctor": "node ./src/cli.mjs doctor",
+    "discover-chat": "node ./src/cli.mjs discover-chat",
+    "check": "node --check ./src/cli.mjs && node --check ./src/daemon.mjs && node --check ./src/config.mjs && node --check ./src/state.mjs && node --check ./src/telegram-api.mjs && node --check ./plugin/telegram-bridge.js"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
