@@ -9,7 +9,7 @@
   "telegram": {
     "botToken": "PUT_BOT_TOKEN_HERE",
     "chatId": "PUT_PRIVATE_GROUP_CHAT_ID_HERE",
-    "allowedUserId": "PUT_YOUR_TELEGRAM_USER_ID_HERE",
+    "allowedUserIds": ["PUT_YOUR_TELEGRAM_USER_ID_HERE"],
     "topicPrefix": "",
     "autoCreateTopics": true
   },

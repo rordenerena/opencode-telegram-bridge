@@ -22,6 +22,13 @@ export async function loadConfig(configPath = DEFAULT_CONFIG_PATH) {
   const daemon = config.daemon ?? {}
   const telegram = config.telegram ?? {}
   const routing = config.routing ?? {}
+  const normalizedAllowedUserIds = [
+    ...(Array.isArray(telegram.allowedUserIds) ? telegram.allowedUserIds : []),
+    telegram.allowedUserId
+  ]
+    .map((value) => String(value ?? "").trim())
+    .filter(Boolean)
+    .filter((value, index, values) => values.indexOf(value) === index)
 
   return {
     configPath: resolvedPath,
@@ -35,7 +42,8 @@ export async function loadConfig(configPath = DEFAULT_CONFIG_PATH) {
     telegram: {
       botToken: telegram.botToken ?? "",
       chatId: telegram.chatId ?? "",
-      allowedUserId: telegram.allowedUserId ?? "",
+      allowedUserId: normalizedAllowedUserIds[0] ?? "",
+      allowedUserIds: normalizedAllowedUserIds,
       topicPrefix: telegram.topicPrefix ?? "",
       autoCreateTopics: telegram.autoCreateTopics !== false
     },
@@ -58,7 +66,9 @@ export function validateConfig(config) {
 
   if (!config.telegram.botToken) problems.push("telegram.botToken is required")
   if (!config.telegram.chatId) problems.push("telegram.chatId is required")
-  if (!config.telegram.allowedUserId) problems.push("telegram.allowedUserId is required")
+  if (!Array.isArray(config.telegram.allowedUserIds) || config.telegram.allowedUserIds.length === 0) {
+    problems.push("telegram.allowedUserId or telegram.allowedUserIds is required")
+  }
   if (!Number.isFinite(config.daemon.port) || config.daemon.port <= 0) {
     problems.push("daemon.port must be a positive number")
   }

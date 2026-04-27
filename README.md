@@ -32,8 +32,10 @@ El proyecto tiene dos piezas:
 - Escucha `session.idle`
 - Extrae el ultimo mensaje final del asistente
 - Lo envia al daemon local
-- Hace polling local de la bandeja de entrada del daemon
+- Hace polling local de la bandeja de entrada del daemon como fallback
 - Reinyecta los replies de Telegram dentro de la sesion correcta usando las APIs locales de OpenCode
+
+Cuando el daemon conoce un `serverUrl` valido de OpenCode, intenta reinyectar el reply directamente. Si esa via no esta disponible, deja el mensaje en cola para que el plugin lo recoja por polling.
 
 Esto evita el problema de tener varias instancias de OpenCode compitiendo entre si por los updates del mismo bot de Telegram.
 
@@ -55,7 +57,7 @@ Clona el repo donde quieras tenerlo:
 ```bash
 git clone <tu-url> telegram-bridge
 cd telegram-bridge
-./scripts/install.sh
+bash ./scripts/install.sh
 ```
 
 Eso hace lo siguiente:
@@ -87,7 +89,7 @@ Ejemplo:
   "telegram": {
     "botToken": "123456:ABC...",
     "chatId": "-1001234567890",
-    "allowedUserId": "123456789",
+    "allowedUserIds": ["123456789"],
     "topicPrefix": "",
     "autoCreateTopics": true
   },
@@ -126,11 +128,13 @@ Veras algo parecido a esto:
 Usa:
 
 - `chat_id` como `telegram.chatId`
-- `sender_id` como `telegram.allowedUserId`
+- `sender_id` como `telegram.allowedUserIds[0]`
+
+Si queres permitir mas de una cuenta de Telegram para responder, usa `telegram.allowedUserIds`. El campo legacy `telegram.allowedUserId` sigue siendo aceptado por compatibilidad.
 
 ## Activacion
 
-1. Instala el bridge con `./scripts/install.sh`
+1. Instala el bridge con `bash ./scripts/install.sh`
 2. Configura `~/.config/telegram-bridge/config.json`
 3. Verifica con `telegram-bridge doctor`
 4. Activa el daemon:
@@ -139,6 +143,12 @@ Usa:
 systemctl --user daemon-reload
 systemctl --user enable --now telegram-bridge
 systemctl --user status telegram-bridge
+```
+
+Si estas en WSL sin `systemd --user`, usa el arranque manual:
+
+```bash
+telegram-bridge daemon
 ```
 
 5. Reinicia cualquier sesion de OpenCode que ya estuviera abierta antes de instalar o actualizar el plugin.
@@ -185,7 +195,8 @@ Si usas `nvm`, no hace falta tocar nada: `scripts/run-daemon.sh` intenta resolve
    - crea topic del proyecto si no existe
    - crea mensaje ancla de la sesion si no existe
    - envia la respuesta exacta como reply al ancla
-   - guarda los replies de Telegram en una cola por sesion
+   - intenta reinyectar replies de Telegram directo en OpenCode
+   - si no puede, los guarda en una cola por sesion
 4. Tu respondes en Telegram haciendo `reply` a ese mensaje o a cualquier chunk de esa sesion.
 5. El plugin de OpenCode recoge esa cola y reinyecta tu texto en la sesion correcta.
 
@@ -216,7 +227,7 @@ telegram-bridge daemon
 ## Desinstalar
 
 ```bash
-./scripts/uninstall.sh
+bash ./scripts/uninstall.sh
 ```
 
 Eso elimina los symlinks instalados, pero deja intactos tu config y tu estado.

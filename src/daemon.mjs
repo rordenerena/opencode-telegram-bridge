@@ -65,6 +65,13 @@ function normalizeServerUrl(input) {
   return String(input ?? "").replace(/\/+$/, "")
 }
 
+function buildSessionPromptUrl(serverUrl, sessionID) {
+  const url = new URL(normalizeServerUrl(serverUrl) || "http://127.0.0.1")
+  url.pathname = `/session/${encodeURIComponent(sessionID)}/message`
+  url.search = ""
+  return url.toString()
+}
+
 function isTopicMissingError(error) {
   const message = String(error?.message ?? "").toLowerCase()
   return message.includes("message thread not found") || message.includes("topic")
@@ -439,10 +446,39 @@ export class BridgeDaemon {
   }
 
   async handleUpdate(update) {
-    const message = update.message
+    const updateType = update.message
+      ? "message"
+      : update.edited_message
+        ? "edited_message"
+        : update.channel_post
+          ? "channel_post"
+          : update.edited_channel_post
+            ? "edited_channel_post"
+            : "unknown"
+    const message = update.message ?? update.edited_message ?? update.channel_post ?? update.edited_channel_post
     if (!message || !message.chat) return
-    if (String(message.chat.id) !== String(this.config.telegram.chatId)) return
-    if (this.config.telegram.allowedUserId && String(message.from?.id) !== String(this.config.telegram.allowedUserId)) {
+    if (String(message.chat.id) !== String(this.config.telegram.chatId)) {
+      this.log("warn", "Ignoring Telegram update from unexpected chat", {
+        updateType,
+        receivedChatId: message.chat.id,
+        configuredChatId: this.config.telegram.chatId,
+        topicId: message.message_thread_id ?? null,
+        messageId: message.message_id
+      })
+      return
+    }
+    if (
+      Array.isArray(this.config.telegram.allowedUserIds) &&
+      this.config.telegram.allowedUserIds.length > 0 &&
+      !this.config.telegram.allowedUserIds.includes(String(message.from?.id ?? ""))
+    ) {
+      this.log("warn", "Ignoring Telegram update from unexpected user", {
+        updateType,
+        receivedUserId: message.from?.id ?? null,
+        allowedUserIds: this.config.telegram.allowedUserIds,
+        topicId: message.message_thread_id ?? null,
+        messageId: message.message_id
+      })
       return
     }
     if (!message.text) return
@@ -451,6 +487,12 @@ export class BridgeDaemon {
     let sessionID = replyTo ? this.state.messageToSession[String(replyTo)] : null
 
     if (replyTo && !sessionID) {
+      this.log("warn", "Telegram reply does not match any known session message", {
+        updateType,
+        topicId: message.message_thread_id ?? null,
+        replyTo,
+        messageId: message.message_id
+      })
       await this.sendUnknownReplyNotice(message.message_thread_id)
       return
     }
@@ -460,9 +502,20 @@ export class BridgeDaemon {
       if (candidates.length === 1) {
         sessionID = candidates[0].sessionID
       } else if (candidates.length > 1 && this.config.routing.requireReplyWhenMultipleSessions) {
+        this.log("info", "Telegram topic message is ambiguous across multiple active sessions", {
+          updateType,
+          topicId: message.message_thread_id,
+          candidateSessionIDs: candidates.map((candidate) => candidate.sessionID),
+          messageId: message.message_id
+        })
         await this.sendDisambiguationNotice(message.message_thread_id)
         return
       } else if (candidates.length === 0) {
+        this.log("info", "Telegram topic message has no active OpenCode sessions", {
+          updateType,
+          topicId: message.message_thread_id,
+          messageId: message.message_id
+        })
         await this.sendNoActiveSessionNotice(message.message_thread_id)
         return
       }
@@ -473,10 +526,29 @@ export class BridgeDaemon {
     const session = this.state.sessions[sessionID]
     if (!session) return
     session.lastSeenAt = nowIso()
+
+    try {
+      await this.injectInboundMessageToOpenCode(session, message.text)
+      this.log("info", "Injected Telegram reply into OpenCode session", {
+        sessionID,
+        topicId: session.topicId,
+        mode: "direct"
+      })
+      return
+    } catch (error) {
+      this.log("warn", "Direct OpenCode injection failed, queueing for plugin pickup", {
+        sessionID,
+        topicId: session.topicId,
+        serverUrl: session.serverUrl,
+        error: error.message
+      })
+    }
+
     this.enqueueInboundMessage(sessionID, message.text)
     this.log("info", "Queued Telegram reply for OpenCode session", {
       sessionID,
-      topicId: session.topicId
+      topicId: session.topicId,
+      mode: "queued"
     })
   }
 
@@ -506,6 +578,30 @@ export class BridgeDaemon {
       text: "Ese reply no apunta a una sesion conocida del bridge. Responde al mensaje ancla o a una respuesta del bot de la sesion que quieras continuar.",
       disable_notification: true
     })
+  }
+
+  async injectInboundMessageToOpenCode(session, text) {
+    if (!session?.serverUrl) {
+      throw new Error("Session has no serverUrl")
+    }
+
+    const response = await fetch(buildSessionPromptUrl(session.serverUrl, session.sessionID), {
+      method: "POST",
+      headers: {
+        "content-type": "application/json"
+      },
+      body: JSON.stringify({
+        parts: [{ type: "text", text }]
+      }),
+      signal: AbortSignal.timeout(5000)
+    })
+
+    if (!response.ok) {
+      const body = await response.text().catch(() => "")
+      throw new Error(`OpenCode session prompt failed with HTTP ${response.status}${body ? `: ${body}` : ""}`)
+    }
+
+    return response.json().catch(() => null)
   }
 
   enqueueInboundMessage(sessionID, text) {

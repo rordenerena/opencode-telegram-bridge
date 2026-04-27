@@ -34,8 +34,7 @@ export async function getChatMember(token, chatId, userId) {
 export async function getUpdates(token, offset, timeoutSeconds) {
   return telegramRequest(token, "getUpdates", {
     offset,
-    timeout: timeoutSeconds,
-    allowed_updates: ["message"]
+    timeout: timeoutSeconds
   })
 }
 

@@ -34,7 +34,7 @@ async function runDoctor(configPath) {
   console.log(`Bot: @${me.username} (${me.id})`)
   console.log(`Chat: ${chat.title} [${chat.type}] (${config.telegram.chatId})`)
   console.log(`Topics enabled: ${chat.is_forum ? "yes" : "no"}`)
-  console.log(`Allowed Telegram user: ${config.telegram.allowedUserId}`)
+  console.log(`Allowed Telegram users: ${config.telegram.allowedUserIds.join(", ")}`)
   console.log(`Bot membership: ${member.status}`)
   console.log(`Bot can_manage_topics: ${member.can_manage_topics ? "yes" : "no"}`)
 }
